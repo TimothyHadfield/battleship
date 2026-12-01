@@ -118,6 +118,7 @@ Passed untouched: double-tap Ready/Fire/squares, taps on the computer's turn, Ne
 - Online message lines say "You" for your own seat; names over 12 characters are cut with "…".
 - Ship positions never in `publicView`, even after the game; local games reveal the computer's fleet at the end from the local state.
 - Browser Back goes to the previous tab (79be9f1), not off the page.
+- 2026-12-01 (v23): Back during a battle asks "Leave this game?" instead of leaving the site. First history entry = `{base:1}`; the first tap in a battle adds `{hold:1}` (`armBack`). Measured in WebKit: the old build left at once.
 - FX v10: your hits `explosion`, hits on your fleet a duller `hit` thud (so you can tell by ear); no extra "your turn" pulse (the existing blue board glow does it); grid cells skip the automatic button tap (aiming has its own `click`).
 - Table look v11: dark wood table; grey plastic case; your ships are placed on the big board drawn as the ocean base (real game: ships go in the base), then the big board is the upright target lid; sunk enemy ships on the lid are a faint outline under the red pegs; peg tray = 84 white + 42 red per case, shown in proportion; opponent name plate hidden under 380 px (tally needs the room); heatmap colours and selection rings kept as they were (helpers, Tim's v9 look).
 - Edge pass v12 (Tim didn't pick these, plainest matching choice): phone tally drops the ship name once hit (count only); paper "can't fit" and "All N sunk" lines; leave toast wording; laptop base 1.26× its row height; smaller Leave button on phones.

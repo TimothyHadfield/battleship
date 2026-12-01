@@ -8,7 +8,7 @@ import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./g
 const E = window.BSEngine, D = window.BSDensity, AI = window.BSAI, Art = window.BSArt, SIM = window.BSSim, LAB = window.BSLabData;
 const Profile = window.Profile, COACH = window.COACH;
 const game = makeGame(E, D, AI);
-const VERSION = "2026-11-27.22";
+const VERSION = "2026-12-01.23";
 
 // sounds + effects (js/fx.js, shared and copied unchanged; js/fxgame.js maps shots to sounds)
 const FX = window.FX, BSFx = window.BSFx;
@@ -196,6 +196,13 @@ function showTab(t, how = "push") {
   if (t === "lab") renderLab();
   if (t === "settings") renderSettings();
   if (how === "pop") return;
+  if (how === "replace") { // page load or reload: remember which step is the first one on this site (see armBack)
+    const st = history.state || {};
+    const mark = st.hold ? { hold: 1 } : st.base || !st.tab ? { base: 1 } : {};
+    try { history.replaceState(Object.assign({ tab: t }, mark), "", t === "play" ? location.pathname : "#" + t); } catch (e) {}
+    return;
+  }
+  onHold = false;
   const url = t === "play" ? location.pathname : "#" + t;
   try { if (how === "push" && t !== prev) history.pushState({ tab: t }, "", url); else history.replaceState({ tab: t }, "", url); } catch (e) {}
 }
@@ -212,7 +219,21 @@ addEventListener("popstate", (e) => {
   const h = (location.hash || "").slice(1);
   const t = (e.state && e.state.tab) || (["paper", "lab", "rules", "settings"].includes(h) ? h : "play");
   showTab(t, "pop");
+  const wasHold = onHold; onHold = !!(e.state && e.state.hold);
+  if (wasHold && e.state && e.state.base) { if (midGame()) askLeave(); else history.back(); }
 });
+// Back from a running game used to leave the site at once. The first tap on the Play tab adds one Back step (in the
+// tap itself: iPhones skip steps added later), so Back lands on the first step, which asks if a battle is running.
+let onHold = !!(history.state && history.state.hold);
+const midGame = () => !!(P.snap && P.snap.pub && P.snap.pub.phase === "fire" && (P.mode !== "online" || P.online));
+function armBack() {
+  if (tab !== "play" || quietPop || sheetStep || !(P.placing || (P.snap && P.snap.pub && P.snap.pub.phase !== "over"))) return;
+  if (history.state && history.state.base) try { history.pushState({ tab: "play", hold: 1 }, "", location.href); onHold = true; } catch (e) {}
+}
+addEventListener("click", armBack, true);
+function askLeave() {
+  openSheet("confirm", `<h2>Leave this game?</h2><div class="warnline">${P.mode === "online" ? "You can come back to it on this device." : "It is saved. You can carry on when you come back."}</div><div class="actions"><button class="btn" data-act="close">Keep playing</button><button class="btn primary" data-act="leavego">Leave</button></div>`);
+}
 
 // ================================================================== PLAY
 const big = buildGrid($("#bigGrid")), small = buildGrid($("#smallGrid"));
@@ -1050,6 +1071,7 @@ document.addEventListener("click", async (ev) => {
   const act = t.dataset.act;
   if (act === "newsheet") { pickOpp = null; return newGameSheet(); }
   if (act === "close") return closeSheet();
+  if (act === "leavego") { if (sheetStep) history.go(-2); else history.back(); sheetStep = false; return closeSheet(true); }
   if (act === "gosettings") { closeSheet(); return showTab("settings"); }
   if (act === "start") { S.opp = pickOpp; save(); return startNew(pickOpp); }
   if (act === "again") { closeSheet(); return startNew(P.mode === "online" ? "computer" : P.mode); }
