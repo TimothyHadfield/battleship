@@ -1,7 +1,7 @@
 # Battleship — progress
 
 ## START HERE
-Read order: this file → `CLAUDE.md` → `docs/rules-check.md` → `docs/ideas.md`. Last updated: 2026-11-27 (fit pass, build 22: tally names whole, bigger fleet labels, bigger sideways lid; `npm run test:fit`).
+Read order: this file → `CLAUDE.md` → `docs/rules-check.md` → `docs/ideas.md` → `docs/ai-strength.md`. Last updated: 2026-12-01 (build 24: Density hides its fleet, 69.6% vs the old Density; arena `node tests/arena.mjs duel density base 1500` — modes `shots`/`duel`, rules std/salvo/salvoall/mb1967/unnamed/notouch/sea/small/n8/n12/again; frozen old computer `tests/baseline-ai.js`; hiding exploit check `node tests/_exploit.mjs 200 1`).
 Live: https://timothyhadfield.github.io/battleship/ · repo https://github.com/TimothyHadfield/battleship
 
 ## Goal right now
@@ -12,7 +12,8 @@ A finished Battleship site in the style of Tim's other game sites: real play (co
 |---|---|
 | Engine (10×10, fleet 5/4/3/3/2, Hasbro + 1967 names, Salvo one-at-a-time + all-at-once, unnamed hits, no-touching) | done, tested |
 | Heatmap (`js/density.js`) + best-shot ring on target grid | done; calibration measured (Lab) |
-| Computers Random / Hunt & target / Density | done; measured: 95.4 / 62.1 / 44.5 avg shots (4,000 / 4,000 / 2,000 games) |
+| Computers Random / Hunt & target / Density | done; measured: 95.4 / 62.1 / 44.9 avg shots (4,000 / 4,000 / 2,000 games) |
+| Stronger Density (v24, 2026-12-01): shooting unchanged (already at the published ceiling, ~44 shots; whole-fleet odds tried, no gain), now **hides its own fleet** where heatmap shooters look last (`AI.hiddenFleet`: best of 200 random fleets by opening-heatmap score, small ships weighted 1/length) | done; arena vs frozen old Density: **69.6% ± 1.6 wins (3,000 games, official rules)**; old Density needs 50.7 shots for its fleets vs 44.4 for random ones; Salvo 87.4% / Salvo all-at-once 86.5% / 1967 Salvo 86.5% / 1967 fleet 71.4% / unnamed 70.6% / no-touch 80.1% / sea battle 70.3% / small 74.8% / 8×8 71.1% / 12×12 68.3% / shoot-again 71.4% (800 games each, ±2–3); a shooter that knows the hiding rule still needs ~48 shots. Placement 11–20 ms CPU once a game; shots ~0.5 ms. Details `docs/ai-strength.md` |
 | Placement: drag, tap-to-turn, Random, live "Findable" score | done |
 | Play: vs computer, pass the phone, online (shared `online.js`, gameId `battleship`) | done; online verified on live site with two browsers |
 | Paper tab (real-game companion with heatmap) | done |
@@ -129,6 +130,7 @@ Passed untouched: double-tap Ready/Fire/squares, taps on the computer's turn, Ne
 - Wave 3 v19 (Tim didn't pick these, plainest matching choice): 8×8 drops the Carrier; 12×12 adds Frigate 4 + Corvette 3 (names ours); small fleet 4,3,2; sea battle forces no touching + unnamed hits; speeds 1300/650/220 ms; "Start with my last fleet" (off); coach offer at the top; the 5 videos; one-square ships drawn as a small boat. Confirm-before-fire already existed (tap then Fire/tap again); animations on/off already in Sound & effects.
 - 2026-11-25 (Catan-lessons pass, v21): the result sheet now waits 5 s (2.5 s on Fast computer speed) so the last shot stays on the open boards (was 0.9 s); "Result" still opens it at once. Every sheet (New game, result, …) is now a Back step: phone Back closes it and stays (it used to leave the site; the online lobby keeps its own Leave). Already fine: random first player by default, no page scroll at 393×659 / 1280×720, the computer's fleet shown at the end of local games (online keeps fleets private by decision).
 - Fit pass v22 (2026-11-27, Tim didn't pick these, plainest matching choice): on phones the opponent's name plate shrinks ("Hunt …") so all 5 ship names show whole; ship icons in the tally narrow to fit; sideways phone puts the tally bar at the top of the right-hand side (no opponent plate there, as before); your fleet sideways shrinks 13.3→10.5 px squares to give the lid room (tap-to-enlarge still 25 px).
+- 2026-12-01 (v24): Density's name kept (it still shoots by the heatmap); the hiding went into Density rather than a new level because no name becomes untrue and the shooting can't be improved measurably. Weaker levels still place at random. Hiding rule chosen by robustness (vs a shooter that knows it), not by maximum gain: weight 1/length² gained more vs old Density (52.3 shots) but a knowing shooter found it in 45.8 (patrol boat nearly always in a corner).
 - Ladder: Density > Hunt & target 85% (3,000 games), Hunt & target > Random 98.5%; Elo 700 / 1450 / 1750. Density picks at random among squares within 15% of the best (`JITTER`), strength unchanged within noise (84.6% vs 85.4%).
 
 ## NOT verified
@@ -145,4 +147,6 @@ Passed untouched: double-tap Ready/Fire/squares, taps on the computer's turn, Ne
 - v17: guided game walked through all 8 steps only in headless Chrome (WebKit headless ran no frames here); Daily sheet, burst and sink seen in Chrome screenshots; no real iPhone. Daily "same fleet for everyone" checked by seed, not across two devices.
 - v19: house rules online not played with two real browsers (node wrapper games only); one-square boat drag not tried on a real touch screen; layout checked headless WebKit 393/320/659×393/1280/1440 (Chromium rerun after the last landscape fix not done); no real iPhone.
 - Fit pass v22: headless WebKit only, no real iPhone. 320×568 target squares stay 24.7 px (height-bound: the info column below has 8 px slack); 12×12 phone squares 26.8 (393) / 20.6 (320) px and its fleet labels 7 px unchanged. Paper tab tally gets the same CSS but wasn't screenshotted crowded.
+- v24 stronger Density: hiding measured only against probability shooters (old Density, and an exploiter that knows the rule); not against real people. A player who learns "it hides near the edges" gains a little (exploiter ~48 shots vs ~51 for the old Density; still more than 44 for a random fleet). Page play checked headless WebKit 393 + desktop 1440, 15 turns each, no console errors; no real iPhone. Lab numbers regenerated (`node tools/lab-data.js 0.4`): head-to-head rows now include hiding.
+- Elo of Density kept at 1750: it beats Hunt & target 83.6% ± 1.6 in the arena (2,000 games), same as the 85% the rating came from (Hunt's random hunting doesn't care where ships hide). Against people the hiding should help more than that number says (not measured).
 - "Findable" under no-touch compares against the touching-allowed reference rescaled to the no-touch average (reasoned approximation).

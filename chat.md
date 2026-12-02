@@ -65,3 +65,10 @@
 - **Built (CSS only):** names kept whole (icon narrows, opponent plate gives way first); fleet labels 8 / 10 px; sideways tally moved to the top of the right side so the lid is 28.6 px squares; laptop 12×12 labels 12 / 9 px. `tests/fit-ui.mjs` (`npm run test:fit`).
 - **Verified:** fit test 9 failing on old CSS → 37/37; `npm test` 6 suites; `test:pwa` 18/18; screenshots 393/320/659×393/1280/1440 crowded + placement + 12×12 + sideways fleet zoom.
 - **Open:** 320×568 lid squares stay 24.7 px (height-bound); see NOT verified.
+
+## 2026-12-01 — stronger computer (v24, builder for the manager's games-AI wave)
+- **Asked:** Tim: "could you also deploy a bunch of agents to work on making the computers a lot better at the board and card games? I eventually want to make them all basically perfect, but let's just start with very very good for now, unless you think there's a better path to perfect."
+- **Decided:** Density's shooting is already at the published ceiling (~44 shots; exact whole-fleet greedy 44.7). An earlier builder's whole-fleet odds (`fleetcount.js`) measured no gain (+0.6 ± 1.7 shots) and was dropped. The gain is in hiding: Density now hides its own fleet where heatmap shooters look last. Kept in the Density level (name still true); no new level, no UI change.
+- **Built:** `AI.hiddenFleet` / `AI.fleetFor` (js/ai.js), used by game.mjs's bot and sim.js duels; `tests/arena.mjs` (real engine, paired fleets, seats swapped), `tests/baseline-ai.js` (frozen old Density), `tests/ai.test.mjs` (fair play + hiding), `tests/_exploit.mjs`; `docs/ai-strength.md`; Lab data regenerated; build 24.
+- **Verified:** arena old-vs-old 50.1% ± 2.1; new vs old 69.6% ± 1.6 (3,000 games), every house rule 68–87%; ai test failed on old code (hiding) and on a deliberately peeking bot (fairness), passes now; `npm test` 7 suites; page vs Density 15 turns headless WebKit 393 + desktop, no console errors.
+- **Open:** Elo re-anchor, real iPhone, people learning the edge habit (see progress.md NOT verified).
