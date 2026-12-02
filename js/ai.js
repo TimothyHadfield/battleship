@@ -1,7 +1,8 @@
 /* Computer players. Each sees only what a real player would: the public shot record.
    easy   = Random: any square not yet called.
    medium = Hunt & target: random until a hit, then the squares next to the newest unfinished hit.
-   hard   = Density: the square the heatmap rates most likely (js/density.js), near-ties picked at random.
+   hard   = Density: the square the heatmap rates most likely (js/density.js), near-ties picked at random;
+            hides its own fleet where that heatmap looks last (hiddenFleet).
    Strength is measured, not guessed: tools/lab-data.js -> js/lab-data.js. */
 (function (root) {
   'use strict';
@@ -60,6 +61,35 @@
     return cells.slice(0, k).map(function (x) { return x.c; });
   }
 
+  /** Density's own fleet: of HIDE.tries random legal fleets, the one whose squares the opening heatmap
+   *  rates least likely, each ship's squares counted 1/length (the small ships are found last and decide
+   *  the game, so hiding them matters most). Ships drift toward edges and corners but still vary game to game.
+   *  Measured (tests/arena.mjs, docs/ai-strength.md, 2026-12-01): the old Density shooter needs about 51 shots
+   *  instead of 44 to sink it, and a shooter that knows this exact rule still needs about 48. */
+  var HIDE = { tries: 200, small: 1 }, PRIOR = {};
+  function hiddenFleet(fleet, opts, rng) {
+    rng = rng || Math.random;
+    opts = opts || {};
+    var n = E.sizeOf(opts), noTouch = !!opts.noTouch, named = opts.named !== false;
+    var key = n + '|' + noTouch + '|' + named + '|' + fleet.map(function (f) { return f.len; }).join(',');
+    var prior = PRIOR[key] || (PRIOR[key] = D.heat(D.blank(fleet, { size: n, noTouch: noTouch, named: named })).p);
+    var best = null, bs = Infinity;
+    for (var t = 0; t < HIDE.tries; t++) {
+      var f = randomFleet(fleet, noTouch, rng, n), s = 0;
+      for (var i = 0; i < f.length; i++) {
+        var w = Math.pow(f[i].length, -HIDE.small);
+        for (var k = 0; k < f[i].length; k++) s += prior[f[i][k]] * w;
+      }
+      if (s < bs) { bs = s; best = f; }
+    }
+    return best;
+  }
+
+  /** The fleet a computer of this level hides: Density hides on purpose, the others place at random. */
+  function fleetFor(level, fleet, opts, rng) {
+    return level === 'hard' ? hiddenFleet(fleet, opts, rng) : randomFleet(fleet, !!(opts && opts.noTouch), rng, E.sizeOf(opts));
+  }
+
   /** k squares to call against the board described by K. */
   function choose(level, K, k, rng) {
     rng = rng || Math.random;
@@ -87,6 +117,6 @@
     return out;
   }
 
-  var api = { LEVELS: LEVELS, NAMES: NAMES, randomFleet: randomFleet, choose: choose, liveHits: liveHits };
+  var api = { LEVELS: LEVELS, NAMES: NAMES, randomFleet: randomFleet, hiddenFleet: hiddenFleet, HIDE: HIDE, fleetFor: fleetFor, choose: choose, liveHits: liveHits };
   if (node) module.exports = api; else root.BSAI = api;
 })(this);

@@ -46,8 +46,9 @@
     opts = E.normOpts(opts);
     var fleet = E.fleetOf(opts);
     var lv = [levelA, levelB];
-    var T = [new Target(fleet, AI.randomFleet(fleet, opts.noTouch, rng, opts.size), opts),
-             new Target(fleet, AI.randomFleet(fleet, opts.noTouch, rng, opts.size), opts)];
+    // each computer hides its own fleet the way it does in play (Density hides on purpose): T[i] = seat i's board
+    var T = [new Target(fleet, AI.fleetFor(levelA, fleet, opts, rng), opts),
+             new Target(fleet, AI.fleetFor(levelB, fleet, opts, rng), opts)];
     var turn = first || 0, volleys = 0;
     for (var guard = 0; guard < 2000; guard++) {
       var tgt = T[1 - turn];

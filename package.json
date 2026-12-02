@@ -3,7 +3,8 @@
   "private": true,
   "description": "Battleship: play vs measured computers or online, live heatmap, paper companion and lab. Static site, no dependencies.",
   "scripts": {
-    "test": "node tests/engine.test.js && node tests/online.test.mjs && node tests/fx.test.mjs && node tests/profile.test.mjs && node tests/edge.test.js && node tests/variants.test.mjs",
+    "test": "node tests/engine.test.js && node tests/online.test.mjs && node tests/fx.test.mjs && node tests/profile.test.mjs && node tests/edge.test.js && node tests/variants.test.mjs && node tests/ai.test.mjs",
+    "arena": "node tests/arena.mjs",
     "lab": "node tools/lab-data.js 0.4",
     "test:pwa": "node tools/pwa-check.mjs",
     "test:fit": "node tests/fit-ui.mjs"
