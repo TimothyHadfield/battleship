@@ -2,13 +2,13 @@
    Rules live in js/engine.js; this file only draws and routes taps. */
 import { createLocal, createOnline } from "./online.js?v=a3d0418b";
 import { makeGame } from "./game.mjs?v=24";
-import { BS_LEVELS, BS_ACHIEVEMENTS, dailyFleet, profileResult, quitResult } from "./profile-bs.mjs?v=20";
+import { BS_LEVELS, BS_ACHIEVEMENTS, BS_LOG, details, variantName, dailyFleet, profileResult, quitResult } from "./profile-bs.mjs?v=25";
 import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./guide.mjs?v=20";
 
 const E = window.BSEngine, D = window.BSDensity, AI = window.BSAI, Art = window.BSArt, SIM = window.BSSim, LAB = window.BSLabData;
 const Profile = window.Profile, COACH = window.COACH;
 const game = makeGame(E, D, AI);
-const VERSION = "2026-12-01.24";
+const VERSION = "2026-12-14.25";
 
 // sounds + effects (js/fx.js, shared and copied unchanged; js/fxgame.js maps shots to sounds)
 const FX = window.FX, BSFx = window.BSFx;
@@ -294,6 +294,17 @@ function stopLocal() {
   P.room = null; P.snap = null;
 }
 // ---------------- My stats (shared _profile kit): what leaving the game on the table would record
+/** A challenge game: no heatmap, Best or Undo (the Daily has the same rule). */
+const slotNow = () => (P.mode === "online" ? "online" : "g");
+const strict = () => P.daily || Profile.isChallenge(slotNow());
+/** The battle on the table, for the log: opened when both fleets go down, carried on after a reload. */
+function logStart(fresh) {
+  if (P.guided) { Profile.settle(false); return; }
+  const st = P.room.state, comp = P.mode === "computer";
+  Profile.begin({ key: P.gameId, mode: comp ? "computer" : "friends", level: comp ? P.level : null, players: 2, seat: comp && st.first != null ? (st.first === 0 ? 1 : 2) : null, opp: comp ? [P.level] : null,
+    variant: variantName(st.opts), daily: P.daily, challenge: fresh && comp ? undefined : false });
+}
+const midChallenge = () => { const g = Profile.openGame(slotNow()); return !!(g && g.c); };
 function dailyOn() { return P.daily && P.mode === "computer" && !!(P.room && P.room.state && P.room.state.phase !== "over"); }
 function quitPending() {
   if (P.mode !== "computer" || P.daily || P.counted === P.gameId || !P.room || !P.room.state) return null;
@@ -303,15 +314,15 @@ function quitPending() {
 function abandonGame() {
   if (dailyOn()) {
     P.counted = P.gameId;
-    Profile.recordResult({ mode: "computer", level: "hard", won: false, daily: true, date: P.dailyDate, extra: { shots: 0, hits: 0, lost: 0, salvo: false } });
+    Profile.recordResult({ mode: "computer", level: "hard", won: false, daily: true, date: P.dailyDate, extra: { shots: 0, hits: 0, lost: 0, salvo: false }, log: P.room && P.room.state && P.room.state.phase !== "place" ? { abort: true, ...details(game.publicView(P.room.state), 0, P.study) } : { abort: true, players: 2 } });
     P.daily = false;
     toast("Daily game left: counted as a loss");
     return;
   }
   const res = quitPending();
-  if (!res) return;
+  if (!res) { Profile.abandon(); return; }   // free to leave, unless it is a challenge game
   P.counted = P.gameId;
-  Profile.recordResult(res);
+  Profile.recordResult({ ...res, log: { abort: true, ...details(game.publicView(P.room.state), 0, P.study) } });
   toast("Game left: counted as a loss");
 }
 /** opts: { daily, dailyDate, guided } */
@@ -369,11 +380,13 @@ function onSnap(snap) {
   P.snap = snap;
   if (P.mode === "online") {
     if (["closed", "left", "none"].includes(snap.status)) {
-      if (snap.status === "closed") toast("The host closed the room.");
+      if (snap.status === "closed") { toast("The host closed the room."); Profile.cancel("online"); } else Profile.abandon("online");
       P.online = null; startNew("computer"); return;
     }
     if (snap.status === "lobby" || snap.status === "joining") { renderLobby(); renderPlay(); return; }
     if ($("#sheet").dataset.kind === "lobby") closeSheet();
+    if (snap.pub && snap.pub.phase === "fire" && snap.mySeat >= 0) { const o = snap.seats && snap.seats[1 - snap.mySeat];
+      Profile.begin({ slot: "online", key: snap.code, mode: "online", players: 2, seat: snap.pub.first === snap.mySeat ? 1 : 2, variant: variantName(snap.pub.opts), opp: o && o.kind === "computer" ? [(snap.pub.opts.levels || [])[1 - snap.mySeat] || "hard"] : null }); }
   }
   // pass-the-phone: hand over when the other player is due
   if (P.mode === "pass" && snap.pub) {
@@ -412,12 +425,14 @@ function recordEnd(snap) {
   const you = P.mode === "pass" ? -1 : P.mode === "online" ? snap.mySeat : 0;
   if (P.mode === "online" && (you == null || you < 0)) return;
   const res = profileResult({ mode: P.mode, level: P.level, pub: snap.pub, you, daily: P.daily, helped: P.helped });
+  res.log = you < 0 ? { players: 2, variant: variantName(snap.pub.opts) } : details(snap.pub, you, P.study);
+  if (P.mode === "online") res.log.slot = "online";
   const r = Profile.recordResult(P.daily ? Object.assign(res, { date: P.dailyDate }) : res);
   lastElo = r && r.elo;
   paintMe();
 }
 function canUndo() {
-  if (P.mode !== "computer" || P.daily || !P.room || !P.room.state || P.room.state.phase !== "fire" || !P.hist.length) return false;
+  if (P.mode !== "computer" || strict() || !P.room || !P.room.state || P.room.state.phase !== "fire" || !P.hist.length) return false;
   const st = P.room.state, n = st.shots[0].length + st.shots[1].length;
   return P.hist.length >= 2 || P.hist[0].n !== n;
 }
@@ -429,7 +444,7 @@ function undo() {
   const back = P.hist[P.hist.length - 1];
   const keep = { hist: P.hist, study: P.study.slice(0, back.study), gameId: P.gameId, guided: P.guided, level: P.level };
   stopLocal();
-  P.helped = true; P.sel = []; P.endShown = false; P.snapKey = null;
+  P.helped = true; Profile.used("undo"); P.sel = []; P.endShown = false; P.snapKey = null;
   Object.assign(P, keep);
   resetGrid(big); resetGrid(small); fxd.reset();
   P.seen = [back.state.shots[0].length, back.state.shots[1].length];
@@ -471,6 +486,7 @@ function resumeLocal() {
     P.level = lv[1];
     if (pass) P.cover = L.state.turn; // no hand-over timer while the cover goes up
     localRoom(pass ? ["human", "human"] : ["human", "computer"], pass ? ["Player 1", "Player 2"] : ["You", AI.NAMES[lv[1]]], { resume: L.state });
+    logStart(false); renderPlay();
     if (pass) showCover(L.state.turn, false);
     return true;
   } catch (e) { delete store.local; save(); return false; }
@@ -527,7 +543,8 @@ function renderPlay() {
 function oppLine() {
   if (P.mode === "online") return `<span class="grow">Online${P.snap && P.snap.code ? " · <b>" + esc(P.snap.code) + "</b>" : ""}</span>`;
   const who = P.mode === "pass" ? "a friend on this phone" : "the " + AI.NAMES[P.level] + " computer";
-  return `<span class="grow">${P.daily ? "Daily · " : P.guided ? "Guided · " : ""}vs <b>${esc(who)}</b></span><button class="btn small" data-act="newsheet">Change</button>`;
+  const chal = P.mode === "computer" && !P.guided && !P.room && chalNext() ? ' <span class="pf-mark">Challenge</span>' : "";
+  return `<span class="grow">${P.daily ? "Daily · " : P.guided ? "Guided · " : ""}vs <b>${esc(who)}</b>${chal}</span><button class="btn small" data-act="newsheet">Change</button>`;
 }
 
 // ---------------- placing
@@ -748,9 +765,9 @@ function renderBattle(sn) {
     pub.fleet.forEach((f, i) => { if (!pub.sunk[opp].includes(f.id)) wrecks.push({ id: f.id, len: f.len, cells: all[i], cls: "reveal fadein" }); });
   }
   const lastMine = pub.shots[opp].length ? pub.shots[opp][pub.shots[opp].length - 1].c : -1;
-  const help = S.heat && !P.daily; // heatmap, best ring and hit chances: off = a rated game
+  const help = S.heat && !strict(); // heatmap, best ring and hit chances: off = a rated game
   const showHeat = help && pub.phase === "fire";
-  if (showHeat && myTurn && P.mode === "computer") P.helped = true;
+  if (showHeat && myTurn && P.mode !== "pass") { P.helped = true; Profile.used("heatmap", slotNow()); }
   paint(big, {
     state: K.cell, heat: showHeat ? h : null, best: help && S.best && myTurn ? h.best : -1, sel: P.sel, last: lastMine,
     fresh: fresh[opp], ships: wrecks, firing: myTurn, pctText: showHeat && !isMobile(),
@@ -801,12 +818,12 @@ function renderBattle(sn) {
     aim = `<div class="aim"><span class="of">Game over</span></div>`;
   }
   const canFire = myTurn && P.sel.length === need;
-  const undoBtn = P.mode === "computer" && !P.daily && pub.phase === "fire" ? `<button class="btn small undo" data-act="undo" ${canUndo() ? "" : "disabled"} aria-label="Undo your last turn" title="Undo your last turn">${UNDO_SVG}<span>Undo</span></button>` : "";
+  const undoBtn = P.mode === "computer" && !strict() && pub.phase === "fire" ? `<button class="btn small undo" data-act="undo" ${canUndo() ? "" : "disabled"} aria-label="Undo your last turn" title="Undo your last turn">${UNDO_SVG}<span>Undo</span></button>` : "";
   const buttons = pub.phase === "over"
     ? `<div class="row"><button class="btn small grow" data-act="endsheet">Result</button><button class="btn small grow" data-act="review">Replay</button></div><div class="row"><button class="btn primary grow" data-act="again">New game</button></div>`
-    : `<div class="row">${P.daily ? "" : `<button class="btn small" data-act="best" ${myTurn ? "" : "disabled"}>Best</button>`}<button class="btn fire grow" data-act="fire" ${canFire ? "" : "disabled"}>Fire${need > 1 ? " " + P.sel.length + "/" + need : ""}</button>${undoBtn}</div>`;
+    : `<div class="row">${strict() ? "" : `<button class="btn small" data-act="best" ${myTurn ? "" : "disabled"}>Best</button>`}<button class="btn fire grow" data-act="fire" ${canFire ? "" : "disabled"}>Fire${need > 1 ? " " + P.sel.length + "/" + need : ""}</button>${undoBtn}</div>`;
   $("#info").innerHTML = msg + aim + buttons +
-    (pub.phase === "over" && P.mode !== "online" ? "" : `<div class="row">${P.daily ? "" : `<span class="tog">${switchHtml("heat", S.heat)} Heatmap ${qBtn("heat")}</span>`}${P.mode === "online" ? `<button class="btn small" data-act="leave" style="margin-left:auto">Leave</button>` : ""}</div>`);
+    (pub.phase === "over" && P.mode !== "online" ? "" : `<div class="row">${strict() ? Profile.markHTML(slotNow()) + (P.mode === "online" ? "" : `<span class="grow"></span><button class="btn small" data-act="newsheet">New game</button>`) : `<span class="tog">${switchHtml("heat", S.heat)} Heatmap ${qBtn("heat")}</span>`}${P.mode === "online" ? `<button class="btn small" data-act="leave" style="margin-left:auto">Leave</button>` : ""}</div>`);
   $("#log").innerHTML = log.slice().reverse().map((e) => {
     const d = describe(pub, e);
     return `<li class="${d.cls}">${esc(d.text).replace(/(hit[^<]*|sank[^<]*)$/, (m) => `<span class="${d.cls === "sunk" ? "k" : "h"}">${m}</span>`)}</li>`;
@@ -939,6 +956,7 @@ async function ready() {
     const seats = P.mode === "pass" ? ["human", "human"] : ["human", "computer"];
     const names = P.mode === "pass" ? ["Player 1", "Player 2"] : ["You", AI.NAMES[P.level]];
     localRoom(seats, names, opts);
+    logStart(true);
   }
   P.placing = null;
   FX.play("place", { pitch: 0.7 }); // the fleet goes down: a heavier clunk
@@ -972,10 +990,11 @@ function newGameSheet() {
        <div style="font-size:13px;margin-top:6px">Today: <b>${dailyWord()}</b> · streak <b>${Profile.daily.streak().cur}</b></div>` : ""}
     ${pickOpp !== "online" && pickOpp !== "daily" && (dailyOn() || quitPending()) ? `<div class="warnline">${dailyOn() ? "Your Daily game" : "The game on the table"} will count as a loss.</div>` : ""}
     ${pickOpp === "daily" && !dailyOn() && quitPending() && !Profile.daily.played() ? `<div class="warnline">The game on the table will count as a loss.</div>` : ""}
-    ${pickOpp === "online" ? `<h3>Your name</h3><input type="text" id="netName" maxlength="20" value="${esc(S.name)}" placeholder="Name">
+    ${pickOpp === "online" ? `${Profile.challengeHTML()}<h3>Your name</h3><input type="text" id="netName" maxlength="20" value="${esc(S.name)}" placeholder="Name">
        <div class="actions"><button class="btn primary" data-act="create">Create room</button></div>
        <h3>Join a friend</h3><div class="row"><input type="text" class="codein" id="netCode" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off"><button class="btn" data-act="join">Join</button></div>` : ""}
     ${pickOpp !== "daily" ? `<h3>Rules</h3><div class="row" style="font-size:13px"><span class="muted">${esc(ruleBits)}</span><button class="btn small" data-act="gosettings">Change</button></div>` : ""}
+    ${pickOpp === "computer" || (pickOpp === "daily" && !dailyOn() && !Profile.daily.played()) ? Profile.challengeHTML() : ""}
     ${pickOpp === "daily" ? `<div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="daily" ${Profile.daily.played() && !dailyOn() ? "disabled" : ""}>${dailyOn() ? "Back to it" : "Start"}</button></div>`
       : pickOpp !== "online" ? `<div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="start">Start</button></div>` : `<div class="actions"><button class="btn" data-act="close">Cancel</button></div>`}`);
 }
@@ -1030,6 +1049,8 @@ function endRecordLine() {
 }
 
 // ---------------- online
+/** The remembered switch: the next game is a challenge game (shown while you place your fleet). */
+function chalNext() { return Profile.challengeOn(); }
 async function openOnline() {
   if (P.online) return P.online;
   if (P.mode !== "online") abandonGame(); // a game vs the computer left for online counts as a loss
@@ -1073,6 +1094,7 @@ document.addEventListener("click", async (ev) => {
   if (act === "close") return closeSheet();
   if (act === "leavego") { if (sheetStep) history.go(-2); else history.back(); sheetStep = false; return closeSheet(true); }
   if (act === "gosettings") { closeSheet(); return showTab("settings"); }
+  if (act === "start" && !(await Profile.confirmQuit())) return;
   if (act === "start") { S.opp = pickOpp; save(); return startNew(pickOpp); }
   if (act === "again") { closeSheet(); return startNew(P.mode === "online" ? "computer" : P.mode); }
   if (act === "endsheet") return showEnd();
@@ -1080,13 +1102,14 @@ document.addEventListener("click", async (ev) => {
   if (act === "random") { newPlacing(P.placing ? P.placing.seat : 0, true); FX.play("slide"); return renderPlay(); }
 
   if (act === "ready") return ready();
-  if (act === "best") { const sn = curSnap(); const { K } = heatNow(); P.sel = D.topK(K, sn.pub.need || 1); if (P.mode === "computer") P.helped = true; return renderPlay(); }
+  if (act === "best") { const sn = curSnap(); const { K } = heatNow(); P.sel = D.topK(K, sn.pub.need || 1); if (P.mode === "computer") P.helped = true; Profile.used("best", slotNow()); return renderPlay(); }
   if (act === "undo") return undo();
   if (act === "review") { closeSheet(); return startReview(); }
   if (act === "revprev" || act === "revnext" || act === "revfirst" || act === "revlast") return stepReview(act);
   if (act === "revclose") { P.review = null; resetGrid(big); resetGrid(small); return renderPlay(); }
-  if (act === "daily") { closeSheet(); return startDaily(); }
+  if (act === "daily") { if (!dailyOn() && !(await Profile.confirmQuit(slotNow()))) return; closeSheet(); return startDaily(); }
   if (act === "fire") return fire();
+  if ((act === "create" || act === "join") && !(await Profile.confirmQuit())) return;
   if (act === "create" || act === "join") {
     const name = ($("#netName") && $("#netName").value.trim()) || S.name || "Player";
     S.name = name; save();
@@ -1107,7 +1130,9 @@ document.addEventListener("click", async (ev) => {
   }
   if (act === "ostart") { const r = await P.room.start(); if (!r.ok) toast(r.message || "Couldn't start."); return; }
   if (act === "leave") {
+    if (!(await Profile.confirmQuit("online"))) return;
     const room = P.online; P.online = null;
+    Profile.abandon("online");   // nothing open any more = nothing happens
     closeSheet();
     if (room) { if (P.snap && P.snap.isHost && P.snap.status !== "playing") await room.close(); else await room.leave(); }
     return startNew("computer");
@@ -1352,7 +1377,7 @@ document.addEventListener("click", (ev) => {
 
 // ================================================================== My stats (shared _profile kit)
 Profile.init({
-  game: "battleship", levels: BS_LEVELS, achievements: BS_ACHIEVEMENTS, name: S.name, draws: false,
+  game: "battleship", levels: BS_LEVELS, achievements: BS_ACHIEVEMENTS, name: S.name, draws: false, log: BS_LOG,
   modes: { help: { name: "Computer, with help" }, pass: { name: "Pass the phone" }, online: { name: "Online" } },
   daily: { title: "Daily game", onPlay: () => startDaily() },
   onChange: (what) => { if (what === "me" || what === "import") { if (Profile.name && Profile.name !== S.name) { S.name = Profile.name; save(); } paintMe(); } },
@@ -1385,7 +1410,7 @@ function startGuided() {
 }
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest('[data-act="guided"],[data-act="guidedgo"]'); if (!b) return;
-  if (b.dataset.act === "guided" && (dailyOn() || quitPending())) {
+  if (b.dataset.act === "guided" && (dailyOn() || quitPending() || midChallenge())) {
     // leaving the game on the table costs a loss: say so first
     showTab("play");
     return openSheet("confirm", `<h2>Guided game</h2><div class="warnline">${dailyOn() ? "Your Daily game" : "The game on the table"} will count as a loss.</div><div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="guidedgo">Start guided game</button></div>`);
@@ -1397,10 +1422,11 @@ document.addEventListener("click", (ev) => {
 let resizeT = null;
 addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { mineZoom(false); if (tab === "play") { resetGrid(big); resetGrid(small); renderPlay(); } if (tab === "paper") { resetGrid(paperGrid); renderPaper(); } }, 150); });
 let resumed = false;
+function roomKept() { let k = null; try { k = localStorage.getItem("online.battleship"); } catch (e) {} Profile.settle(!!k, "online"); }
 try { const v = JSON.parse(localStorage.getItem("online.battleship")); resumed = !!(v && v.code); } catch (e) {}
 if (resumed) {
-  openOnline().then((room) => room.resume()).then((back) => { if (!back) { P.online = null; startNew("computer"); } }).catch(() => { P.online = null; startNew("computer"); });
-} else if (!resumeLocal()) startNew(S.opp === "pass" ? "pass" : "computer");
+  openOnline().then((room) => room.resume()).then((back) => { if (!back) { P.online = null; startNew("computer"); } roomKept(); }).catch(() => { P.online = null; startNew("computer"); });
+} else if (roomKept(), !resumeLocal()) startNew(S.opp === "pass" ? "pass" : "computer");
 else if (P.guided) tour.resume();
 save();
 paintMe();

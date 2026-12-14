@@ -10,6 +10,7 @@ A finished Battleship site in the style of Tim's other game sites: real play (co
 ## Status
 | Part | State |
 |---|---|
+| Game log + challenge games (v25, 2026-12-14) | shared kit game-profile 2.0. `BS_LOG` + `details()` (profile-bs.mjs): hit rate, aim vs the best shot, shots to win, ships sunk / lost, best run. Challenge switch in New game; heatmap, Best and Undo are off in one; the record opens when both fleets are in (`logStart`), quitting = loss, and a challenge game has its own New game button. Test: `node tests/challenge-ui.mjs <url> [shots]`. Online challenge games not tried on real Firebase |
 | Engine (10×10, fleet 5/4/3/3/2, Hasbro + 1967 names, Salvo one-at-a-time + all-at-once, unnamed hits, no-touching) | done, tested |
 | Heatmap (`js/density.js`) + best-shot ring on target grid | done; calibration measured (Lab) |
 | Computers Random / Hunt & target / Density | done; measured: 95.4 / 62.1 / 44.9 avg shots (4,000 / 4,000 / 2,000 games) |
