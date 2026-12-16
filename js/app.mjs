@@ -1,6 +1,6 @@
 /* Battleship site: Play (computer / pass-the-phone / online), Paper companion, Lab, Rules, Settings.
    Rules live in js/engine.js; this file only draws and routes taps. */
-import { createLocal, createOnline } from "./online.js?v=a3d0418b";
+import { createLocal, createOnline, findPlayers } from "./online.js?v=9e5f984d";
 import { makeGame } from "./game.mjs?v=24";
 import { BS_LEVELS, BS_ACHIEVEMENTS, BS_LOG, details, variantName, dailyFleet, profileResult, quitResult } from "./profile-bs.mjs?v=25";
 import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./guide.mjs?v=20";
@@ -8,7 +8,7 @@ import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./g
 const E = window.BSEngine, D = window.BSDensity, AI = window.BSAI, Art = window.BSArt, SIM = window.BSSim, LAB = window.BSLabData;
 const Profile = window.Profile, COACH = window.COACH;
 const game = makeGame(E, D, AI);
-const VERSION = "2026-12-14.25";
+const VERSION = "2026-12-16.26";
 
 // sounds + effects (js/fx.js, shared and copied unchanged; js/fxgame.js maps shots to sounds)
 const FX = window.FX, BSFx = window.BSFx;
@@ -1067,6 +1067,9 @@ async function openOnline() {
   resetGrid(big); resetGrid(small); fxd.reset();
   return room;
 }
+// "Find players": lists waiting rooms without leaving the game on the table (a separate, list-only room object).
+let finder = null;
+findPlayers({ online: () => P.online || (finder = finder || createOnline({ game, gameId: "battleship" })), code: "#netCode", join: "[data-act=join]", create: "[data-act=create]" });
 function renderLobby() {
   const sn = P.snap;
   if (!sn) return;
@@ -1121,7 +1124,7 @@ document.addEventListener("click", async (ev) => {
       if (!r.ok) { toast(r.message || "Couldn't create a room."); P.online = null; startNew("computer"); }
     } else {
       const code = (($("#netCode") && $("#netCode").value) || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-      if (code.length !== 5) { t.disabled = false; return toast("Codes are 5 letters/numbers."); }
+      if (!/^([0-9]{2}|[A-Z0-9]{4,8})$/.test(code)) { t.disabled = false; return toast("Type the room code."); }
       const room = await openOnline();
       const r = await room.joinRoom(code, name);
       if (!r.ok) { toast(r.message || "Couldn't join."); P.online = null; startNew("computer"); }
