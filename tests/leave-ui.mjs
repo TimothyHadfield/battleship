@@ -26,6 +26,7 @@ export function createOnline({ game }) {
       if (bad) { const mine = new Set(st.ships[0].flat()), shot = new Set(st.shots[0].map((x) => x.c)); a = { t: "fire", cells: [Array.from({ length: 100 }, (_, c) => c).find((c) => !mine.has(c) && !shot.has(c))] }; } st = game.apply(st, 1, a); } if (game.isOver(st)) status = "finished"; say(); },
     ships: () => st.ships[1].flat(), over: () => game.isOver(st),
     benLeaves() { seats[1] = { kind: "computer", name: "Ben (computer)" }; say(); },
+    benHostGoes(room) { seats[1] = { kind: "human", name: "Ben", online: false }; emit("change", room === "closed" ? { mode: "online", status: "closed", code: "42" } : snap()); },
     async leave() { R.left++; left = true; try { localStorage.removeItem("online.battleship"); } catch (e) {} return { ok: true }; }, async close() { return R.leave(); },
   };
   window.ROOMS = (window.ROOMS || []).concat(R); window.ROOM = R; return R;
@@ -91,6 +92,14 @@ for (const [w, h, engine] of [[393, 659, "webkit"], [1440, 900, "chromium"]]) {
     K.ok(await K.stats() === s0, "and My stats stay: " + await K.stats()); await K.shot("1-computer-goes-on");
     await p.reload(); await p.waitForFunction(() => window.BSApp && BSApp.P.snap); await K.wait(300);
     K.ok(await p.evaluate(() => BSApp.P.mode === "computer" && BSApp.P.snap.pub.shots[1].length === 2), "a reload brings back the computer game, not the room");
+  });
+  // The kit's side of this (the room is handed over, not deleted) runs in two real browsers:
+  // _online/test/hostleaves.browsers.mjs battleship <this folder>
+  await scene("the other player starts a new game after the end", async (p, K) => {
+    await K.room(99); await K.wait(3000); const s0 = await K.stats(), t0 = await K.sheet(); // the result has come up
+    await p.evaluate(() => ROOM.benHostGoes()); await K.wait(400);
+    const t1 = await K.sheet(); K.ok(await p.evaluate(() => BSApp.P.mode === "online" && BSApp.P.snap.pub.phase === "over") && /win/i.test(t1), "my result stays: " + t1.slice(0, 60));
+    K.ok(t1 === t0 && await K.stats() === s0, "word for word, and My stats too"); await K.shot("1-other-left");
   });
   await scene("a result of another room", async (p, K) => {
     await K.room(3); await p.evaluate(() => { window.ROOM_ID = "battleship_42_2"; }); // the end of some other game arrives in this room's place
