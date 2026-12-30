@@ -1,6 +1,6 @@
 /* Battleship site: Play (computer / pass-the-phone / online), Paper companion, Lab, Rules, Settings.
    Rules live in js/engine.js; this file only draws and routes taps. */
-import { createLocal, createOnline, findPlayers } from "./online.js?v=9e5f984d";
+import { createLocal, createOnline, findPlayers } from "./online.js?v=c3c49b24";
 import { makeGame } from "./game.mjs?v=24";
 import { BS_LEVELS, BS_ACHIEVEMENTS, BS_LOG, details, variantName, dailyFleet, profileResult, quitResult } from "./profile-bs.mjs?v=25";
 import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./guide.mjs?v=20";
@@ -294,9 +294,9 @@ function stopLocal() {
   P.room = null; P.snap = null;
 }
 // ---------------- My stats (shared _profile kit): what leaving the game on the table would record
-/** A challenge game: no heatmap, Best or Undo (the Daily has the same rule). */
+/** A challenge game: no heatmap, Best or Undo (the Daily and an online game against a friend have the same rule). */
 const slotNow = () => (P.mode === "online" ? "online" : "g");
-const strict = () => P.daily || Profile.isChallenge(slotNow());
+const strict = () => P.daily || Profile.isChallenge(slotNow()) || (P.mode === "online" && Profile.match.locked());
 /** The battle on the table, for the log: opened when both fleets go down, carried on after a reload. */
 function logStart(fresh) {
   if (P.guided) { Profile.settle(false); return; }
@@ -365,6 +365,31 @@ const nameOf = (seat) => {
   return "Player " + (seat + 1);
 };
 
+/** An online game between two people: signed-in friends keep a head-to-head record and a rating (Profile.match,
+ *  shared kit). Both pages say how it ended, also one that comes back to a finished game; it counts when they agree.
+ *  It starts with the first shot, not while the fleets go down. Only Classic on the normal board moves the rating. */
+function friendMatch(snap) {
+  const pub = snap.pub;
+  if (!snap.matchId || snap.mySeat < 0 || !pub || (pub.phase !== "fire" && pub.phase !== "over")) return;
+  if (snap.seats.every((s) => s.kind === "human")) {
+    const them = snap.seats[1 - snap.mySeat], over = pub.phase === "over", v = variantName(pub.opts);
+    P.friend = them.name;
+    Profile.match.open({ id: snap.matchId, seat: snap.mySeat, v, std: v === "Classic", early: !over && pub.shots[0].length + pub.shots[1].length < 5, away: !them.online });
+    if (over) Profile.match.finish(snap.matchId, pub.winner === snap.mySeat ? "w" : "l");
+  }
+  P.online.noTakeover(Profile.match.live()); // no computer finishes a game that counts
+}
+const matchLine = () => Profile.match.line(P.friend || "");
+/** The match began, was decided or turned out not to be one. */
+function matchChanged() {
+  const m = Profile.match.state(), on = P.mode === "online" && P.snap, pub = on && P.snap.pub;
+  if (P.online) P.online.noTakeover(Profile.match.live());
+  // the friend left in the middle: say so once (a finished game shows it on its result)
+  if (m && m.res && !(pub && pub.phase === "over") && P.told !== m.id) { P.told = m.id; toast(matchLine()); }
+  const el = $("#pmatch"); if (el) el.textContent = matchLine();
+  if (pub) renderPlay();
+}
+
 function onSnap(snap) {
   if (P.mode === "online") {
     // presence heartbeats re-send an unchanged snapshot; redrawing on each one swallowed taps
@@ -380,14 +405,15 @@ function onSnap(snap) {
   P.snap = snap;
   if (P.mode === "online") {
     if (["closed", "left", "none"].includes(snap.status)) {
-      if (snap.status === "closed") { toast("The host closed the room."); Profile.cancel("online"); } else Profile.abandon("online");
+      if (snap.status === "closed") { const m = matchLine(); if (m) P.told = Profile.match.state().id; toast("The host closed the room." + (m ? " " + m : "")); Profile.cancel("online"); } else Profile.abandon("online");
       P.online = null; startNew("computer"); return;
     }
     if (snap.status === "lobby" || snap.status === "joining") { renderLobby(); renderPlay(); return; }
     if ($("#sheet").dataset.kind === "lobby") closeSheet();
     if (snap.pub && snap.pub.phase === "fire" && snap.mySeat >= 0) { const o = snap.seats && snap.seats[1 - snap.mySeat];
-      Profile.begin({ slot: "online", key: snap.code, mode: "online", players: 2, seat: snap.pub.first === snap.mySeat ? 1 : 2, variant: variantName(snap.pub.opts), opp: o && o.kind === "computer" ? [(snap.pub.opts.levels || [])[1 - snap.mySeat] || "hard"] : null }); }
+      Profile.begin({ slot: "online", key: snap.matchId || snap.code, mode: "online", players: 2, seat: snap.pub.first === snap.mySeat ? 1 : 2, variant: variantName(snap.pub.opts), opp: o && o.kind === "computer" ? [(snap.pub.opts.levels || [])[1 - snap.mySeat] || "hard"] : null }); }
   }
+  if (P.mode === "online") friendMatch(snap);
   // pass-the-phone: hand over when the other player is due
   if (P.mode === "pass" && snap.pub) {
     const pub = snap.pub;
@@ -1008,7 +1034,7 @@ function dailyWord() {
 function startDaily() {
   if (dailyOn()) { showTab("play"); return toast("Your Daily game is on the table"); }
   if (Profile.daily.played()) { Profile.openPanel({ tab: "daily" }); return; }
-  if (P.online) { const room = P.online; P.online = null; room.leave().catch(() => {}); }
+  if (P.online) { const room = P.online; P.online = null; Profile.match.close(); room.leave().catch(() => {}); }
   showTab("play");
   startNew("computer", { daily: true, dailyDate: Profile.daily.date() });
   toast("Daily game: hide your fleet, then find today's");
@@ -1035,6 +1061,7 @@ function showEnd() {
       ${isStd(pub.opts) ? `<span>Density computer</span><b>${LAB.shots.hard.mean.toFixed(0)} shots avg</b>` : ""}
       ${endRecordLine()}
     </div>
+    ${P.mode === "online" ? `<div id="pmatch" style="font-size:13px;margin-top:8px">${esc(matchLine())}</div>` : ""}
     ${P.mode === "computer" && !P.guided ? `<div class="capline">${captainFace(P.level, 30)}<i>“${esc(won ? CAPTAINS[P.level].lose : CAPTAINS[P.level].win)}”</i></div>` : ""}
     <div class="actions"><button class="btn" data-act="close">See boards</button><button class="btn" data-act="review">Replay</button>${P.mode === "online" ? `<button class="btn primary" data-act="leave">Leave room</button>` : `<button class="btn primary" data-act="again">New game</button>`}</div>`);
 }
@@ -1134,7 +1161,7 @@ document.addEventListener("click", async (ev) => {
   if (act === "ostart") { const r = await P.room.start(); if (!r.ok) toast(r.message || "Couldn't start."); return; }
   if (act === "leave") {
     if (!(await Profile.confirmQuit("online"))) return;
-    const room = P.online; P.online = null;
+    const room = P.online; P.online = null; Profile.match.close();
     Profile.abandon("online");   // nothing open any more = nothing happens
     closeSheet();
     if (room) { if (P.snap && P.snap.isHost && P.snap.status !== "playing") await room.close(); else await room.leave(); }
@@ -1383,7 +1410,7 @@ Profile.init({
   game: "battleship", levels: BS_LEVELS, achievements: BS_ACHIEVEMENTS, name: S.name, draws: false, log: BS_LOG,
   modes: { help: { name: "Computer, with help" }, pass: { name: "Pass the phone" }, online: { name: "Online" } },
   daily: { title: "Daily game", onPlay: () => startDaily() },
-  onChange: (what) => { if (what === "me" || what === "import") { if (Profile.name && Profile.name !== S.name) { S.name = Profile.name; save(); } paintMe(); } },
+  onChange: (what) => { if (what === "match") matchChanged(); else if (what === "me" || what === "import") { if (Profile.name && Profile.name !== S.name) { S.name = Profile.name; save(); } paintMe(); } },
 });
 function paintMe() {
   const b = $("#bMe"); if (!b || !window.Profile) return;
