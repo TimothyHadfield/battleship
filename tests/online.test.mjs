@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { createLocal } from "../js/online.js";
-import { makeGame } from "../js/game.mjs";
+import { makeGame, takeBacks } from "../js/game.mjs";
 const require = createRequire(import.meta.url);
 const E = require("../js/engine.js"), D = require("../js/density.js"), AI = require("../js/ai.js");
 const game = makeGame(E, D, AI);
@@ -111,5 +111,28 @@ ok(`secrecy: in ${checked} mid-game positions, moving a hidden fleet changes not
   assert.deepEqual(back, s, "resumed game differs from the saved one");
   assert.notEqual(back, saved, "resume must copy, not share, the saved state");
   ok("a saved local game resumes exactly (same fleets, shots and turn)");
+}
+// 6. Undo's list made again from a saved game = the list kept while playing, at every point of a game, for every rule set.
+{
+  let points = 0;
+  [...VARIANTS, { again: true }, { size: 12, fleet: "sea" }, { size: 8, salvo: true }].forEach((v, g) => {
+    const rng = mulberry(500 + g);
+    let s = game.setup(2, Object.assign({ levels: ["hard", "medium"] }, v), rng, []), study = 0;
+    for (const seat of [0, 1]) s = game.apply(s, seat, game.bot({ pub: game.publicView(s), state: s }, seat, rng));
+    const hist = [];
+    while (!game.isOver(s)) {
+      if (s.turn === 0) hist.push({ n: s.shots[0].length + s.shots[1].length, state: JSON.parse(JSON.stringify(s)), study });
+      if (points % 7 === 0) assert.deepEqual(takeBacks(E, JSON.parse(JSON.stringify(s))), hist, "take-backs differ, " + JSON.stringify(v));
+      points++;
+      if (s.turn === 0) study++;
+      s = game.apply(s, s.turn, game.bot({ pub: game.publicView(s) }, s.turn, rng));
+    }
+  });
+  let s = game.setup(2, { first: 0 }, mulberry(9), []);
+  for (const seat of [0, 1]) s = game.apply(s, seat, game.bot({ pub: game.publicView(s), state: s }, seat, mulberry(9)));
+  s = game.apply(s, 0, { t: "fire", cells: [5] }); s.shots[1][0].h = 1 - s.shots[1][0].h;
+  assert.deepEqual(takeBacks(E, s), [], "a save that doesn't add up gives no Undo"); assert.deepEqual(takeBacks(E, {}), []);
+  assert.ok(points > 400, "points " + points);
+  ok(`Undo after a reload: the same steps back at ${Math.ceil(points / 7)} points of ${VARIANTS.length + 3} games`);
 }
 console.log(pass + " online tests passed");

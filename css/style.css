@@ -534,6 +534,8 @@ input.codein { width: 110px; text-transform: uppercase; letter-spacing: .12em; f
 #tab-play .oppseat { flex: 0 1 auto; min-width: 26px; }
 /* a person's name (no face beside it) keeps its room up to 66 px, so "Ben" is whole; longer ones are cut there */
 @media (max-width: 899px) { #tab-play .oppseat:not(:has(.capface)) { flex-shrink: 0; max-width: 66px; } }
+/* the computer's too (22 px face + name): "Random" and "Density" whole, "Hunt & target" cut */
+@media (max-width: 899px) { #tab-play .oppseat:has(.capface) { flex-shrink: 0; max-width: 81px; } }
 @media (max-width: 379px) { .fleet:not(.many) { gap: 2px; } .fleet:not(.many) .fchip { padding: 1px 1px; } }
 /* your fleet grid's labels: 7 -> 8 px on phones, 9 -> 10 px on laptops */
 .grid.small { --lab: 11px; }

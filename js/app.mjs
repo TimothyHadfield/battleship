@@ -1,14 +1,14 @@
 /* Battleship site: Play (computer / pass-the-phone / online), Paper companion, Lab, Rules, Settings.
    Rules live in js/engine.js; this file only draws and routes taps. */
 import { createLocal, createOnline, findPlayers } from "./online.js?v=a77165e1";
-import { makeGame } from "./game.mjs?v=24";
+import { makeGame, takeBacks } from "./game.mjs?v=31";
 import { BS_LEVELS, BS_ACHIEVEMENTS, BS_LOG, details, variantName, dailyFleet, profileResult, quitResult } from "./profile-bs.mjs?v=25";
 import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./guide.mjs?v=20";
 
 const E = window.BSEngine, D = window.BSDensity, AI = window.BSAI, Art = window.BSArt, SIM = window.BSSim, LAB = window.BSLabData;
 const Profile = window.Profile, COACH = window.COACH;
 const game = makeGame(E, D, AI);
-const VERSION = "2026-12-30.30";
+const VERSION = "2026-12-30.31";
 
 // sounds + effects (js/fx.js, shared and copied unchanged; js/fxgame.js maps shots to sounds)
 const FX = window.FX, BSFx = window.BSFx;
@@ -198,40 +198,57 @@ function showTab(t, how = "push") {
   if (how === "pop") return;
   if (how === "replace") { // page load or reload: remember which step is the first one on this site (see armBack)
     const st = history.state || {};
-    const mark = st.hold ? { hold: 1 } : st.base || !st.tab ? { base: 1 } : {};
+    const mark = st.hold ? { hold: 1, soft: st.soft } : st.base || !st.tab ? { base: st.base || 1 } : {};
     try { history.replaceState(Object.assign({ tab: t }, mark), "", t === "play" ? location.pathname : "#" + t); } catch (e) {}
     return;
   }
+  if (t === prev) return; // the same tab tapped again: no new step, and the step keeps its marks (see armBack)
   onHold = false;
-  const url = t === "play" ? location.pathname : "#" + t;
-  try { if (how === "push" && t !== prev) history.pushState({ tab: t }, "", url); else history.replaceState({ tab: t }, "", url); } catch (e) {}
+  try { history.pushState({ tab: t }, "", t === "play" ? location.pathname : "#" + t); } catch (e) {}
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
 addEventListener("popstate", (e) => {
-  const sh = $("#sheet");
-  if (quietPop) { // the step dropped by closing a sheet with its own button; a sheet opened meanwhile gets its step now
+  const sh = $("#sheet"), S1 = e.state || {};
+  if (quietPop) { // the step dropped by closing a sheet or the replay with its own button; one opened meanwhile gets its step now
     quietPop = false;
     if (!sh.hidden && sh.dataset.kind !== "lobby" && !sheetStep) { try { history.pushState({ tab, sheet: 1 }, "", location.href); sheetStep = true; } catch (err) {} }
+    else if (P.review && !S1.replay) replayStep();
     return;
   }
-  if (sheetStep) { sheetStep = false; if (!sh.hidden && sh.dataset.kind !== "lobby") { closeSheet(true); return; } }
+  if (sheetStep) {
+    sheetStep = false;
+    if (!sh.hidden && sh.dataset.kind !== "lobby") { const n = asked; closeSheet(true); if (n) hold(n); return; } // Back on "Leave this game?" = Keep playing
+  }
   if (!sh.hidden && sh.dataset.kind !== "lobby") closeSheet(true);
+  if (P.review && !S1.replay) closeReview(true);
   const h = (location.hash || "").slice(1);
-  const t = (e.state && e.state.tab) || (["paper", "lab", "rules", "settings"].includes(h) ? h : "play");
+  const t = S1.tab || (["paper", "lab", "rules", "settings"].includes(h) ? h : "play");
   showTab(t, "pop");
-  const wasHold = onHold; onHold = !!(e.state && e.state.hold);
-  if (wasHold && e.state && e.state.base) { if (midGame()) askLeave(); else history.back(); }
+  const wasHold = onHold; onHold = !!S1.hold;
+  if (!S1.base) return;
+  if (wasHold) { if (midGame()) askLeave(S1.base); else history.go(-S1.base); }
+  else if (midGame()) hold(S1.base); // back on the first step from another tab: the next Back asks
 });
-// Back from a running game used to leave the site at once. The first tap on the Play tab adds one Back step (in the
-// tap itself: iPhones skip steps added later), so Back lands on the first step, which asks if a battle is running.
-let onHold = !!(history.state && history.state.hold);
+// Back from a running game used to leave the site at once. The first tap in a battle adds one Back step (in the tap
+// itself: iPhones skip steps added later), so Back lands on the first step, which asks if a battle is running.
+// Steps: { base: n } = the n-th from the page before this site, { hold: 1 } = the one on top of it. A hold that had to be
+// added without a tap carries soft: n; the next tap lays a proper one over it ({ base: n + 1 } + hold).
+let onHold = !!(history.state && history.state.hold), asked = 0; // asked: the base step "Leave this game?" is open on
 const midGame = () => !!(P.snap && P.snap.pub && P.snap.pub.phase === "fire" && (P.mode !== "online" || P.online));
+function hold(soft) {
+  try { history.pushState(Object.assign({ tab, hold: 1 }, soft ? { soft } : {}), "", tab === "play" ? location.pathname : "#" + tab); onHold = true; } catch (e) {}
+}
+/** In a tap: the step we are on becomes the n-th base step, with a hold on it. */
+function holdAgain(n) { try { history.replaceState({ tab, base: n }, "", tab === "play" ? location.pathname : "#" + tab); } catch (e) { return; } hold(); }
 function armBack() {
-  if (tab !== "play" || quietPop || sheetStep || !(P.placing || (P.snap && P.snap.pub && P.snap.pub.phase !== "over"))) return;
-  if (history.state && history.state.base) try { history.pushState({ tab: "play", hold: 1 }, "", location.href); onHold = true; } catch (e) {}
+  const st = history.state;
+  if (!st || st.pfBack || quietPop || sheetStep || !(midGame() || (tab === "play" && (P.placing || (P.snap && P.snap.pub && P.snap.pub.phase !== "over"))))) return;
+  if (st.base) hold(); else if (st.soft && midGame()) holdAgain(st.soft + 1);
 }
 addEventListener("click", armBack, true);
-function askLeave() {
+function askLeave(n) {
+  if (tab !== "play") showTab("play", "pop"); // the box lies over the game
+  asked = n;
   openSheet("confirm", `<h2>Leave this game?</h2><div class="warnline">${P.mode === "online" ? "You can come back to it on this device." : "It is saved. You can carry on when you come back."}</div><div class="actions"><button class="btn" data-act="close">Keep playing</button><button class="btn primary" data-act="leavego">Leave</button></div>`);
 }
 
@@ -327,7 +344,9 @@ function abandonGame() {
 }
 /** opts: { daily, dailyDate, guided } */
 function startNew(mode, opts = {}) {
+  leaveRoom();
   abandonGame();
+  if (P.review) closeReview();
   stopLocal();
   if (store.local) { delete store.local; save(); }
   P.mode = mode; P.snapKey = null; P.view = 0; P.sending = false; P.sel = []; P.study = []; P.seen = [0, 0]; P.endShown = false; P.cover = null; P.lastMsg = null;
@@ -450,7 +469,9 @@ function recordEnd(snap) {
   P.counted = P.gameId;
   const you = P.mode === "pass" ? -1 : P.mode === "online" ? snap.mySeat : 0;
   // online: only a game still open in the record; a finished one seen again after a reload was counted twice
-  if (P.mode === "online" && (you == null || you < 0 || !Profile.openGame("online"))) return;
+  // and only its own (the record opened with this room game's id)
+  const open = P.mode === "online" && Profile.openGame("online");
+  if (P.mode === "online" && (you == null || you < 0 || !open || ![snap.matchId, snap.code].includes(open.key))) return;
   const res = profileResult({ mode: P.mode, level: P.level, pub: snap.pub, you, daily: P.daily, helped: P.helped });
   res.log = you < 0 ? { players: 2, variant: variantName(snap.pub.opts) } : details(snap.pub, you, P.study);
   if (P.mode === "online") res.log.slot = "online";
@@ -511,6 +532,7 @@ function resumeLocal() {
     resetGrid(big); resetGrid(small); closeSheet(); fxd.reset();
     const pass = P.mode === "pass", lv = L.state.levels || ["hard", S.level];
     P.level = lv[1];
+    if (!pass && !P.daily) P.hist = takeBacks(E, L.state);
     if (pass) P.cover = L.state.turn; // no hand-over timer while the cover goes up
     localRoom(pass ? ["human", "human"] : ["human", "computer"], pass ? ["Player 1", "Player 2"] : ["You", AI.NAMES[lv[1]]], { resume: L.state });
     logStart(false); renderPlay();
@@ -860,7 +882,7 @@ function renderBattle(sn) {
   if (pub.phase === "over" && !P.endShown) {
     P.endShown = true;
     const g = P.gen;
-    setTimeout(() => { const s = curSnap(); if (g === P.gen && s && s.pub && s.pub.phase === "over" && $("#sheet").hidden) showEnd(); }, S.botSpeed === "fast" ? 2500 : 5000);
+    setTimeout(() => { const s = curSnap(); if (g === P.gen && s && s.pub && s.pub.phase === "over" && $("#sheet").hidden && !P.review) showEnd(); }, S.botSpeed === "fast" ? 2500 : 5000);
   }
 }
 
@@ -868,11 +890,19 @@ function renderBattle(sn) {
 function startReview() {
   const sn = curSnap();
   if (!sn || !sn.pub || sn.pub.phase !== "over") return;
+  // the replay is a Back step: the result sheet's own step becomes it, else it gets a new one
+  const over = sheetStep; sheetStep = false; closeSheet();
+  if (!quietPop) replayStep(over);
   mineZoom(false);
   const log = shotLog(sn.pub);
   P.review = { i: 0, n: log.length };
   resetGrid(big); resetGrid(small);
   renderPlay();
+}
+function replayStep(over) { try { history[over ? "replaceState" : "pushState"]({ tab: "play", replay: 1 }, "", location.pathname); } catch (e) {} }
+function closeReview(fromPop) {
+  P.review = null; resetGrid(big); resetGrid(small);
+  if (fromPop !== true && !quietPop && history.state && history.state.replay) { quietPop = true; try { history.back(); } catch (e) { quietPop = false; } }
 }
 function stepReview(act) {
   const R = P.review; if (!R) return;
@@ -999,8 +1029,11 @@ function openSheet(kind, html) {
   if (!sheetStep && !quietPop && kind !== "lobby") { try { history.pushState({ tab, sheet: 1 }, "", location.href); sheetStep = true; } catch (e) {} }
 }
 function closeSheet(fromPop) {
-  const sh = $("#sheet"); sh.hidden = true; sh.dataset.kind = ""; sh.innerHTML = "";
-  if (sheetStep && fromPop !== true) { quietPop = true; try { history.back(); } catch (e) { quietPop = false; } }
+  const sh = $("#sheet"), n = asked; sh.hidden = true; sh.dataset.kind = ""; sh.innerHTML = ""; asked = 0;
+  if (sheetStep && fromPop !== true) {
+    if (n) holdAgain(n + 1); // "Keep playing": the box's step stays, so the next Back asks again
+    else { quietPop = true; try { history.back(); } catch (e) { quietPop = false; } }
+  }
   sheetStep = false;
 }
 $("#sheet").addEventListener("click", (e) => { if (e.target.id === "sheet" && $("#sheet").dataset.kind !== "lobby") closeSheet(); });
@@ -1032,10 +1065,10 @@ function dailyWord() {
   return r.r === "w" ? `won${r.score ? " in " + r.score + " shots" : ""}` : "lost";
 }
 /** Today's Daily game: today's fleet against Density (the same for everyone), you fire first. Once a day. */
-function startDaily() {
+async function startDaily() {
   if (dailyOn()) { showTab("play"); return toast("Your Daily game is on the table"); }
   if (Profile.daily.played()) { Profile.openPanel({ tab: "daily" }); return; }
-  if (P.online) { const room = P.online; P.online = null; Profile.match.close(); room.leave().catch(() => {}); }
+  if (P.online && !(await askRoom())) return;
   showTab("play");
   startNew("computer", { daily: true, dailyDate: Profile.daily.date() });
   toast("Daily game: hide your fleet, then find today's");
@@ -1079,8 +1112,29 @@ function endRecordLine() {
 // ---------------- online
 /** The remembered switch: the next game is a challenge game (shown while you place your fleet). */
 function chalNext() { return Profile.challengeOn(); }
+/** Before a running online game is left: "Leave this room?" (the other games' words). True at once when there is nothing
+ *  to lose, or when the kit's own box asks (a rated or challenge game): never two boxes. */
+function askRoom() {
+  const sn = P.snap;
+  if (!P.online || !sn || sn.status !== "playing" || !sn.pub || sn.pub.phase === "over" || Profile.match.leaving() || Profile.isChallenge("online")) return Profile.confirmQuit("online");
+  return new Promise((done) => {
+    showTab("play");
+    openSheet("confirm", `<h2>Leave this room?</h2><div class="warnline">A computer takes your seat.</div><div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-go>Leave</button></div>`);
+    $("#sheet [data-go]").onclick = () => { closeSheet(); Profile.confirmQuit("online").then(done); };
+  });
+}
+/** Out of the online room, whatever comes next: its later news must never reach another game or My stats. */
+let leaving = null;
+function leaveRoom() {
+  const room = P.online; if (!room) return;
+  P.online = null; Profile.match.close();
+  Profile.abandon("online");   // nothing open any more = nothing happens
+  try { localStorage.removeItem("online.battleship"); } catch (e) {}  // a reload right now must not walk back in
+  const p = leaving = room.leave().catch(() => {}).then(() => { if (leaving === p) leaving = null; });
+}
 async function openOnline() {
   if (P.online) return P.online;
+  if (leaving) await Promise.race([leaving, new Promise((r) => setTimeout(r, 4000))]); // the old room clears its things first
   if (P.mode !== "online") abandonGame(); // a game vs the computer left for online counts as a loss
   const g = ++P.gen;
   stopLocal();
@@ -1089,7 +1143,7 @@ async function openOnline() {
   const room = createOnline({ game, gameId: "battleship", botDelayMs: Math.max(botMs(), 300) });
 
   room.on("change", (snap) => { if (P.online === room) onSnap(snap); });
-  room.on("error", (m) => toast(m));
+  room.on("error", (m) => { if (P.online === room) toast(m); });
   P.online = room; P.room = room; P.mode = "online"; P.snapKey = null; P.sending = false;
   P.sel = []; P.study = []; P.seen = [0, 0]; P.endShown = false; P.placing = null;
   resetGrid(big); resetGrid(small); fxd.reset();
@@ -1123,7 +1177,7 @@ document.addEventListener("click", async (ev) => {
   const act = t.dataset.act;
   if (act === "newsheet") { pickOpp = null; return newGameSheet(); }
   if (act === "close") return closeSheet();
-  if (act === "leavego") { if (sheetStep) history.go(-2); else history.back(); sheetStep = false; return closeSheet(true); }
+  if (act === "leavego") { history.go(-(asked + (sheetStep ? 1 : 0)) || -1); sheetStep = false; return closeSheet(true); }
   if (act === "gosettings") { closeSheet(); return showTab("settings"); }
   if (act === "start" && !(await Profile.confirmQuit())) return;
   if (act === "start") { S.opp = pickOpp; save(); return startNew(pickOpp); }
@@ -1135,9 +1189,9 @@ document.addEventListener("click", async (ev) => {
   if (act === "ready") return ready();
   if (act === "best") { const sn = curSnap(); const { K } = heatNow(); P.sel = D.topK(K, sn.pub.need || 1); if (P.mode === "computer") P.helped = true; Profile.used("best", slotNow()); return renderPlay(); }
   if (act === "undo") return undo();
-  if (act === "review") { closeSheet(); return startReview(); }
+  if (act === "review") return startReview();
   if (act === "revprev" || act === "revnext" || act === "revfirst" || act === "revlast") return stepReview(act);
-  if (act === "revclose") { P.review = null; resetGrid(big); resetGrid(small); return renderPlay(); }
+  if (act === "revclose") { closeReview(); return renderPlay(); }
   if (act === "daily") { if (!dailyOn() && !(await Profile.confirmQuit(slotNow()))) return; closeSheet(); return startDaily(); }
   if (act === "fire") return fire();
   if ((act === "create" || act === "join") && !(await Profile.confirmQuit())) return;
@@ -1161,12 +1215,8 @@ document.addEventListener("click", async (ev) => {
   }
   if (act === "ostart") { const r = await P.room.start(); if (!r.ok) toast(r.message || "Couldn't start."); return; }
   if (act === "leave") {
-    if (!(await Profile.confirmQuit("online"))) return;
-    const room = P.online; P.online = null; Profile.match.close();
-    Profile.abandon("online");   // nothing open any more = nothing happens
-    closeSheet();
-    if (room) { if (P.snap && P.snap.isHost && P.snap.status !== "playing") await room.close(); else await room.leave(); }
-    return startNew("computer");
+    if (!(await askRoom())) return;
+    return startNew("computer"); // leaves the room
   }
 });
 
@@ -1439,9 +1489,10 @@ function startGuided() {
   startNew("computer", { guided: true });
   tour.reset(); tour.start();
 }
-document.addEventListener("click", (ev) => {
+document.addEventListener("click", async (ev) => {
   const b = ev.target.closest('[data-act="guided"],[data-act="guidedgo"]'); if (!b) return;
-  if (b.dataset.act === "guided" && (dailyOn() || quitPending() || midChallenge())) {
+  if (P.online) { if (!(await askRoom())) return; }
+  else if (b.dataset.act === "guided" && (dailyOn() || quitPending() || midChallenge())) {
     // leaving the game on the table costs a loss: say so first
     showTab("play");
     return openSheet("confirm", `<h2>Guided game</h2><div class="warnline">${dailyOn() ? "Your Daily game" : "The game on the table"} will count as a loss.</div><div class="actions"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="guidedgo">Start guided game</button></div>`);

@@ -61,6 +61,19 @@ for (const [w, h, engine] of [[393, 659, "webkit"], [375, 667, "webkit"], [1440,
     check((w < 380 || (m.shown && (name === LONG || !m.cut))) && m.apart && m.inside && !m.names.length && m.icon >= (snap.pub.fleet.length > 5 ? 9 : 20), line + (m.apart ? "" : ", parts overlap") + (m.inside ? "" : ", off the lid") + (m.names.length ? ", ship names cut: " + m.names : ""));
     if (OUT && (name === "Ben" || name === LONG)) await p.screenshot({ path: `${OUT}/bs-${w}-${when.replace(" ", "-")}-${name.slice(0, 3)}.png` });
   }
+  // against the computer the plate has a face beside the name: "Density" whole, not "De…" ("Hunt & target" may be cut)
+  for (const [when, snap] of Object.entries(GAMES)) for (const [level, name] of [["easy", "Random"], ["medium", "Hunt & target"], ["hard", "Density"]]) {
+    const m = await p.evaluate(([snap, level]) => {
+      const A = window.BSApp; Object.assign(A.P, { mode: "computer", room: null, level, counted: A.P.gameId, endShown: true });
+      A.onSnap(Object.assign({}, snap, { pub: Object.assign({}, snap.pub, { levels: ["hard", level] }) }));
+      const r = (e) => e.getBoundingClientRect(), bar = document.querySelector("#pbar"), plate = bar.querySelector(".tbl-plate"), face = bar.querySelector(".capface"), chips = [...bar.querySelectorAll(".fchip")];
+      const shown = getComputedStyle(plate.parentNode).display !== "none", parts = [...(shown ? [r(face), r(plate)] : []), ...chips.map(r), r(bar.lastElementChild)], icons = chips.map((x) => Math.round(r(x.querySelector("svg, .shipicon")).width));
+      return { text: plate.textContent, shown, w: Math.round(r(plate).width), cut: plate.scrollWidth > plate.clientWidth, apart: parts.every((a, i) => !i || a.left >= parts[i - 1].right - 0.5), inside: parts[parts.length - 1].right <= r(bar).right && parts[0].left >= r(bar).left,
+        names: chips.map((x) => x.querySelector(".nm")).filter((x) => x && x.offsetParent && x.parentNode.scrollWidth > x.parentNode.clientWidth + 0.5).map((x) => x.textContent), icon: Math.min(...icons), carrier: icons[0] };
+    }, [snap, level]);
+    check(m.text === name && (w < 380 || (m.shown && (level === "medium" || !m.cut))) && m.apart && m.inside && !m.names.length && m.icon >= (snap.pub.fleet.length > 5 ? 9 : 18), `${w} ${when}, computer "${name}": plate ${m.shown ? m.w + " px" + (m.cut ? ", cut" : "") : "hidden"}, ships ${m.carrier}..${m.icon} px${m.apart ? "" : ", parts overlap"}${m.inside ? "" : ", off the lid"}${m.names.length ? ", ship names cut: " + m.names : ""}`);
+    if (OUT) await p.screenshot({ path: `${OUT}/bs-${w}-${when.replace(" ", "-")}-${level}.png` });
+  }
   check(!errs.length, `${w}: no page errors ${errs.join(" | ")}`);
   await b.close();
 }
