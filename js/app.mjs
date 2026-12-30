@@ -8,7 +8,7 @@ import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./g
 const E = window.BSEngine, D = window.BSDensity, AI = window.BSAI, Art = window.BSArt, SIM = window.BSSim, LAB = window.BSLabData;
 const Profile = window.Profile, COACH = window.COACH;
 const game = makeGame(E, D, AI);
-const VERSION = "2026-12-30.27";
+const VERSION = "2026-12-30.28";
 
 // sounds + effects (js/fx.js, shared and copied unchanged; js/fxgame.js maps shots to sounds)
 const FX = window.FX, BSFx = window.BSFx;
@@ -449,7 +449,8 @@ function recordEnd(snap) {
   if (P.counted === P.gameId || P.guided) return;
   P.counted = P.gameId;
   const you = P.mode === "pass" ? -1 : P.mode === "online" ? snap.mySeat : 0;
-  if (P.mode === "online" && (you == null || you < 0)) return;
+  // online: only a game still open in the record; a finished one seen again after a reload was counted twice
+  if (P.mode === "online" && (you == null || you < 0 || !Profile.openGame("online"))) return;
   const res = profileResult({ mode: P.mode, level: P.level, pub: snap.pub, you, daily: P.daily, helped: P.helped });
   res.log = you < 0 ? { players: 2, variant: variantName(snap.pub.opts) } : details(snap.pub, you, P.study);
   if (P.mode === "online") res.log.slot = "online";
