@@ -72,3 +72,8 @@
 - **Built:** `AI.hiddenFleet` / `AI.fleetFor` (js/ai.js), used by game.mjs's bot and sim.js duels; `tests/arena.mjs` (real engine, paired fleets, seats swapped), `tests/baseline-ai.js` (frozen old Density), `tests/ai.test.mjs` (fair play + hiding), `tests/_exploit.mjs`; `docs/ai-strength.md`; Lab data regenerated; build 24.
 - **Verified:** arena old-vs-old 50.1% ± 2.1; new vs old 69.6% ± 1.6 (3,000 games), every house rule 68–87%; ai test failed on old code (hiding) and on a deliberately peeking bot (fairness), passes now; `npm test` 7 suites; page vs Density 15 turns headless WebKit 393 + desktop, no console errors.
 - **Open:** Elo re-anchor, real iPhone, people learning the edge habit (see progress.md NOT verified).
+
+## 2026-12-30 — records and a rating against friends (v27, builder, friend ratings slice 5)
+- **Asked:** Tim: "proceede with your recommended picks of improvements" (play friends online, with ratings, records against each other and invites). Plan: `_profile/docs/friends-elo-plan.md`, phase 4.
+- **Built:** kit 2.4.0 + online.js c3c49b24. An online game between two signed-in friends shows "You 1–0 Sam · Rating 1220 (+20)" on the end sheet; while it is on: "Rated" mark, no Best shot or heatmap, no computer takes an away seat, Leave asks first and is a loss. Rated = Classic without house rules; others count head-to-head only. No Invite button here.
+- **Verified:** `npm test`; two real browsers against the emulators with `_online/test/match.browsers.mjs battleship` (old build shows nothing).

@@ -10,6 +10,7 @@ A finished Battleship site in the style of Tim's other game sites: real play (co
 ## Status
 | Part | State |
 |---|---|
+| Friend ratings (v27, 2026-12-30; phase 4 of `_profile/docs/friends-elo-plan.md`) | Profile kit 2.4.0, online.js c3c49b24. Two signed-in friends in an online room get a head-to-head record and a rating (`Profile.match`; `friendMatch` / `matchChanged` / `matchLine` in app.mjs). It starts with the first shot. Only Classic on the normal board moves the rating; Salvo and house rules count for the record only. While it is on: no heatmap, no Best, no computer takes an away seat, leaving asks first and is a loss. Online games are keyed by the room's match id, so a second game on the same room code is no longer lost. Tests: `_online/test/match.browsers.mjs battleship` |
 | Game log + challenge games (v25, 2026-12-14) | shared kit game-profile 2.0. `BS_LOG` + `details()` (profile-bs.mjs): hit rate, aim vs the best shot, shots to win, ships sunk / lost, best run. Challenge switch in New game; heatmap, Best and Undo are off in one; the record opens when both fleets are in (`logStart`), quitting = loss, and a challenge game has its own New game button. Test: `node tests/challenge-ui.mjs <url> [shots]`. Online challenge games not tried on real Firebase |
 | Engine (10×10, fleet 5/4/3/3/2, Hasbro + 1967 names, Salvo one-at-a-time + all-at-once, unnamed hits, no-touching) | done, tested |
 | Heatmap (`js/density.js`) + best-shot ring on target grid | done; calibration measured (Lab) |
