@@ -551,3 +551,7 @@ input.codein { width: 110px; text-transform: uppercase; letter-spacing: .12em; f
   #tab-play .pbar { position: absolute; z-index: 2; top: 4px; left: calc(min(100dvh - 74px, 60%) + 4px); right: 6px; height: 28px; margin: 0; }
   #tab-play .pside { padding-top: 40px; }
 }
+/* the game's icon at the top left: opens the menu of all games */
+.top .home { position: relative; flex: none; padding: 0; margin-right: 2px; }
+.top .home img { display: block; width: 26px; height: 26px; border-radius: 6px; }
+.top .home::after { content: ""; position: absolute; inset: -8px -6px -8px -8px; }
