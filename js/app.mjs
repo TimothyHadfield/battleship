@@ -1,6 +1,6 @@
 /* Battleship site: Play (computer / pass-the-phone / online), Paper companion, Lab, Rules, Settings.
    Rules live in js/engine.js; this file only draws and routes taps. */
-import { createLocal, createOnline, findPlayers } from "./online.js?v=7fa634ee";
+import { createLocal, createOnline, findPlayers } from "./online.js?v=b68202f2";
 import { makeGame, takeBacks } from "./game.mjs?v=31";
 import { BS_LEVELS, BS_ACHIEVEMENTS, BS_LOG, details, variantName, dailyFleet, profileResult, quitResult } from "./profile-bs.mjs?v=25";
 import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./guide.mjs?v=20";
@@ -8,7 +8,7 @@ import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./g
 const E = window.BSEngine, D = window.BSDensity, AI = window.BSAI, Art = window.BSArt, SIM = window.BSSim, LAB = window.BSLabData;
 const Profile = window.Profile, COACH = window.COACH;
 const game = makeGame(E, D, AI);
-const VERSION = "2026-12-30.34";
+const VERSION = "2026-12-30.35";
 
 // sounds + effects (js/fx.js, shared and copied unchanged; js/fxgame.js maps shots to sounds)
 const FX = window.FX, BSFx = window.BSFx;
