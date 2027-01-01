@@ -1,6 +1,7 @@
 # Battleship — progress
 
 ## START HERE
+2027-01-01 (build 36): **shared kits swapped: `online.js` e980ca45, profile 2.5.2, fx 1.0.4** (nobody waits after the host's page reloads right after a friend's move; leaving takes at most about 3 s). `js/app.mjs`: Back while the host hasn't answered stops the join (`P.joining`), and a join that was left says nothing and doesn't touch the game started since (`r.left`).
 Read order: this file → `CLAUDE.md` → `docs/rules-check.md` → `docs/ideas.md` → `docs/ai-strength.md`. Last updated: 2026-12-30 (build 31, first row of Status). Computers: (build 24: Density hides its fleet, 69.6% vs the old Density; arena `node tests/arena.mjs duel density base 1500` — modes `shots`/`duel`, rules std/salvo/salvoall/mb1967/unnamed/notouch/sea/small/n8/n12/again; frozen old computer `tests/baseline-ai.js`; hiding exploit check `node tests/_exploit.mjs 200 1`).
 Live: https://timothyhadfield.github.io/battleship/ · repo https://github.com/TimothyHadfield/battleship
 

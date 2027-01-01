@@ -79,3 +79,6 @@
 - **Also:** game-pwa 1.5.0 copied (no more false "new version" that could reload mid-game); the phone's Back closes My stats (profile kit 2.3).
 - **Before the push (v28):** kit 2.4.2 (Back on the leave box = Keep playing). Fixed: reloading a finished online game counted it again in My stats (2–0 after one game; older than this work). `recordEnd` now needs an open online game. v29: online.js a77165e1 (a winner who leaves after the end isn't shown as "(computer)").
 - **Verified:** `npm test`; two real browsers against the emulators with `_online/test/match.browsers.mjs battleship` (old build shows nothing).
+
+## 2027-01-01 — shared kits e980ca45 / 2.5.2 / 1.0.4 (kit rollout builder, build 36)
+- Kits copied; Back stops a join in progress (also while the form is still on screen, before "Joining…" shows), no message for a join that was left. Verified on the emulators in WebKit (join and leave with the host away, Back while joining, reload without internet, host reload after a friend's move) + `npm test`.

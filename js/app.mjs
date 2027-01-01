@@ -1,6 +1,6 @@
 /* Battleship site: Play (computer / pass-the-phone / online), Paper companion, Lab, Rules, Settings.
    Rules live in js/engine.js; this file only draws and routes taps. */
-import { createLocal, createOnline, findPlayers } from "./online.js?v=b68202f2";
+import { createLocal, createOnline, findPlayers } from "./online.js?v=e980ca45";
 import { makeGame, takeBacks } from "./game.mjs?v=31";
 import { BS_LEVELS, BS_ACHIEVEMENTS, BS_LOG, details, variantName, dailyFleet, profileResult, quitResult } from "./profile-bs.mjs?v=25";
 import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./guide.mjs?v=20";
@@ -8,7 +8,7 @@ import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./g
 const E = window.BSEngine, D = window.BSDensity, AI = window.BSAI, Art = window.BSArt, SIM = window.BSSim, LAB = window.BSLabData;
 const Profile = window.Profile, COACH = window.COACH;
 const game = makeGame(E, D, AI);
-const VERSION = "2026-12-30.35";
+const VERSION = "2027-01-01.36";
 
 // sounds + effects (js/fx.js, shared and copied unchanged; js/fxgame.js maps shots to sounds)
 const FX = window.FX, BSFx = window.BSFx;
@@ -215,6 +215,8 @@ addEventListener("popstate", (e) => {
     else if (P.review && !S1.replay) replayStep();
     return;
   }
+  // Back while a friend's host hasn't answered: the same as Cancel (the form can still be open: "Joining…" comes a moment later)
+  if (P.joining && P.joining === P.online) { sheetStep = false; startNew("computer"); }
   if (sheetStep) {
     sheetStep = false;
     if (!sh.hidden && sh.dataset.kind !== "lobby") { const n = asked; closeSheet(true); if (n) hold(n); return; } // Back on "Leave this game?" = Keep playing
@@ -1208,8 +1210,11 @@ document.addEventListener("click", async (ev) => {
       const code = (($("#netCode") && $("#netCode").value) || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (!/^([0-9]{2}|[A-Z0-9]{4,8})$/.test(code)) { t.disabled = false; return toast("Type the room code."); }
       const room = await openOnline();
+      P.joining = room;
       const r = await room.joinRoom(code, name);
-      if (!r.ok) { toast(r.message || "Couldn't join."); P.online = null; startNew("computer"); }
+      if (P.joining === room) P.joining = null;
+      // left = Cancel or Back while the host was still asked: nothing to say, and the next game is on the table already
+      if (!r.ok) { if (!r.left) toast(r.message || "Couldn't join."); if (P.online === room) { P.online = null; startNew("computer"); } }
     }
     return;
   }
