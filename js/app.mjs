@@ -1,6 +1,6 @@
 /* Battleship site: Play (computer / pass-the-phone / online), Paper companion, Lab, Rules, Settings.
    Rules live in js/engine.js; this file only draws and routes taps. */
-import { createLocal, createOnline, findPlayers } from "./online.js?v=e980ca45";
+import { createLocal, createOnline, findPlayers } from "./online.js?v=8cf0e991";
 import { makeGame, takeBacks } from "./game.mjs?v=31";
 import { BS_LEVELS, BS_ACHIEVEMENTS, BS_LOG, details, variantName, dailyFleet, profileResult, quitResult } from "./profile-bs.mjs?v=25";
 import { tourSteps, guidedFleet, CAPTAINS, captainSVG as captainFace } from "./guide.mjs?v=20";
